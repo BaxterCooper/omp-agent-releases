@@ -203,9 +203,17 @@ jobs:
           sig() { gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$(asset "$1.sig" id)"; }
           app="OMP.Agent_${version}_aarch64.app.tar.gz"
           setup="OMP.Agent_${version}_x64-setup.exe"
+          # Standalone assignments so set -e stops on a failed lookup; command substitutions inside jq arguments would not.
+          appUrl="$(asset "$app" url)"
+          appSig="$(sig "$app")"
+          setupUrl="$(asset "$setup" url)"
+          setupSig="$(sig "$setup")"
+          for value in "$appUrl" "$appSig" "$setupUrl" "$setupSig"; do
+            test -n "$value" || { printf "Empty updater asset lookup\n" >&2; exit 1; }
+          done
           jq -n --arg version "$version" --arg date "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" \
-            --arg appUrl "$(asset "$app" url)" --arg appSig "$(sig "$app")" \
-            --arg setupUrl "$(asset "$setup" url)" --arg setupSig "$(sig "$setup")" \
+            --arg appUrl "$appUrl" --arg appSig "$appSig" \
+            --arg setupUrl "$setupUrl" --arg setupSig "$setupSig" \
             '{version: $version, notes: "", pub_date: $date, platforms: {
               "darwin-aarch64": {signature: $appSig, url: $appUrl},
               "darwin-aarch64-app": {signature: $appSig, url: $appUrl},
