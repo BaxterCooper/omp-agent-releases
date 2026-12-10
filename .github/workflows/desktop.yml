@@ -166,7 +166,8 @@ jobs:
           releaseDraft: true
           owner: BaxterCooper
           repo: omp-agent-releases
-          updaterJsonPreferNsis: true
+          # The manifest job writes latest.json once both builds finish; two jobs writing it race and drop a platform.
+          uploadUpdaterJson: false
       - name: Verify macOS application signature
         if: runner.os == 'macOS'
         shell: bash
@@ -177,3 +178,37 @@ jobs:
           apps=("$bundle"/*.app)
           (( ${#apps[@]} == 1 ))
           codesign --verify --deep --strict --verbose=2 "${apps[0]}"
+
+  # Writes the updater feed from both builds' uploaded bundles and signatures. Each `.sig` already holds the
+  # minisign signature of its bundle, so this job needs no signing key.
+  manifest:
+    needs: [resolve, build]
+    if: inputs.tag != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Upload latest.json
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          RELEASE_ID: ${{ needs.resolve.outputs.release-id }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          assets="$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" --jq '[.assets[] | {(.name): {id, url}}] | add')"
+          asset() { jq -er --arg n "$1" --arg k "$2" '.[$n][$k]' <<<"$assets"; }
+          sig() { gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$(asset "$1.sig" id)"; }
+          app="OMP.Agent_${version}_aarch64.app.tar.gz"
+          setup="OMP.Agent_${version}_x64-setup.exe"
+          jq -n --arg version "$version" --arg date "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" \
+            --arg appUrl "$(asset "$app" url)" --arg appSig "$(sig "$app")" \
+            --arg setupUrl "$(asset "$setup" url)" --arg setupSig "$(sig "$setup")" \
+            '{version: $version, notes: "", pub_date: $date, platforms: {
+              "darwin-aarch64": {signature: $appSig, url: $appUrl},
+              "darwin-aarch64-app": {signature: $appSig, url: $appUrl},
+              "windows-x86_64": {signature: $setupSig, url: $setupUrl},
+              "windows-x86_64-nsis": {signature: $setupSig, url: $setupUrl}}}' > latest.json
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" latest.json --clobber
