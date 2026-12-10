@@ -19,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Source tag vX.Y.Z to build into a draft release. Empty builds source main without a release."
+        description: "Source tag vX.Y.Z or vX.Y.Z-N (X.Y.Z is the pinned OMP version; -N numbers later releases on the same pin) to build into a draft release. Empty builds source main without a release."
         required: false
         default: ""
   # Every run on this default branch saves the Rust cache that later runs restore. Unused caches are
@@ -61,8 +61,8 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$GH_TOKEN" || { printf 'SOURCE_TOKEN is required\n' >&2; exit 1; }
-          if [ -n "$TAG" ] && ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            printf 'Release tag must match vX.Y.Z\n' >&2
+          if [ -n "$TAG" ] && ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[1-9][0-9]*)?$ ]]; then
+            printf 'Release tag must match vX.Y.Z or vX.Y.Z-N\n' >&2
             exit 1
           fi
           # Both platforms build this exact commit, even if the tag moves during the run.
