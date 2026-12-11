@@ -15,6 +15,8 @@
 # A failing compile can print private Rust or TypeScript lines; delete that run's logs after diagnosis:
 #   gh api -X DELETE repos/BaxterCooper/omp-agent-releases/actions/runs/RUN_ID/logs
 name: desktop
+# omp-agent's `desktop-release.ts` finds a tag's run by this title.
+run-name: desktop ${{ inputs.tag || 'main' }}
 on:
   workflow_dispatch:
     inputs:
